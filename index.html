@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Game: Jelajah Sekolah</title>
+    <!-- Menggunakan Tailwind CSS untuk desain UI yang cepat dan rapi -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1e293b; /* Warna latar gelap luar game */
+            touch-action: none; /* Mencegah scroll saat main di HP */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            aspect-ratio: 4/3;
+            margin: 0 auto;
+            background-color: #a7f3d0; /* Warna rumput sekolah */
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Tombol kontrol untuk mobile */
+        .control-btn {
+            background: rgba(255, 255, 255, 0.8);
+            border: 2px solid #cbd5e1;
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            user-select: none;
+            cursor: pointer;
+        }
+        .control-btn:active {
+            background: #94a3b8;
+        }
+        .action-btn {
+            background: #3b82f6;
+            color: white;
+            border-radius: 15px;
+            width: 80px;
+            height: 80px;
+            font-weight: bold;
+        }
+        .action-btn:active {
+            background: #2563eb;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col items-center justify-center">
+
+    <!-- Kontainer Utama Game -->
+    <div id="game-container" class="rounded-none sm:rounded-xl">
+        <!-- UI Layar Utama / Menu -->
+        <div id="screen-start" class="absolute inset-0 bg-blue-900 flex flex-col items-center justify-center text-white z-40">
+            <div class="text-6xl mb-4">🏫</div>
+            <h1 class="text-4xl md:text-5xl font-extrabold mb-2 text-center text-yellow-300">Jelajah Sekolah</h1>
+            <p class="text-lg md:text-xl mb-8 text-center px-4 max-w-md text-blue-100">
+                Selesaikan misi di Kelas, Perpustakaan, dan Kantin untuk menjadi Siswa Terbaik!
+            </p>
+            <button onclick="startGame()" class="px-8 py-3 bg-yellow-400 hover:bg-yellow-500 text-blue-900 font-bold rounded-full text-xl transition transform hover:scale-105 shadow-lg">
+                Mulai Main
+            </button>
+        </div>
+
+        <!-- UI Kemenangan -->
+        <div id="screen-win" class="hidden absolute inset-0 bg-green-600 flex flex-col items-center justify-center text-white z-40">
+            <div class="text-7xl mb-4">🏆</div>
+            <h1 class="text-4xl md:text-5xl font-extrabold mb-2 text-center">Selamat!</h1>
+            <p class="text-xl mb-4 text-center px-4">Kamu telah menjadi <strong>Siswa Terbaik</strong>!</p>
+            <p class="text-2xl font-bold mb-8 text-yellow-300">Total Skor: <span id="final-score">0</span></p>
+            <button onclick="resetGame()" class="px-8 py-3 bg-white hover:bg-gray-100 text-green-700 font-bold rounded-full text-xl transition shadow-lg">
+                Main Lagi
+            </button>
+        </div>
+
+        <!-- HUD (Heads Up Display) Saat Main -->
+        <div id="hud" class="hidden absolute top-0 left-0 w-full p-3 flex justify-between pointer-events-none z-10">
+            <div class="bg-white/90 border-2 border-gray-200 px-4 py-2 rounded-xl shadow-md font-bold text-gray-800">
+                Skor: <span id="score" class="text-blue-600">0</span>
+            </div>
+            <div class="bg-white/90 border-2 border-gray-200 px-4 py-2 rounded-xl shadow-md font-bold text-gray-800">
+                Misi: <span id="missions-count" class="text-green-600">0/3</span>
+            </div>
+        </div>
+
+        <!-- Indikator Interaksi (Muncul saat dekat gedung) -->
+        <div id="interaction-hint" class="hidden absolute bottom-24 left-1/2 transform -translate-x-1/2 bg-yellow-400 text-yellow-900 px-6 py-2 rounded-full font-bold shadow-lg animate-bounce z-10 pointer-events-none">
+            Tekan [SPASI] / Interaksi
+        </div>
+
+        <!-- Canvas Game -->
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+    </div>
+
+    <!-- Kontrol Sentuh untuk Mobile -->
+    <div id="mobile-controls" class="hidden w-full max-w-sm mt-4 px-4 flex justify-between items-center z-20">
+        <div class="grid grid-cols-3 gap-2">
+            <div></div>
+            <button class="control-btn" id="btn-up" data-key="ArrowUp">⬆️</button>
+            <div></div>
+            <button class="control-btn" id="btn-left" data-key="ArrowLeft">⬅️</button>
+            <button class="control-btn" id="btn-down" data-key="ArrowDown">⬇️</button>
+            <button class="control-btn" id="btn-right" data-key="ArrowRight">➡️</button>
+        </div>
+        <div>
+            <button class="control-btn action-btn flex-col text-sm" id="btn-action">
+                <span class="text-2xl mb-1">🔍</span>Aksi
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal Misi Kustom -->
+    <div id="modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl relative transform transition-all">
+            <div class="absolute -top-6 left-1/2 transform -translate-x-1/2 text-5xl" id="modal-icon">🏫</div>
+            <h2 id="modal-title" class="text-2xl font-bold mt-4 mb-2 text-center text-gray-800">Misi Kelas</h2>
+            <p id="modal-desc" class="text-gray-600 mb-6 text-center text-lg">Jawab pertanyaan berikut:</p>
+            
+            <div id="modal-choices" class="flex flex-col space-y-3">
+                <!-- Tombol pilihan akan digenerate dari JavaScript -->
+            </div>
+            
+            <div id="modal-feedback" class="hidden mt-4 p-3 rounded-lg text-center font-bold text-lg">
+                <!-- Pesan benar/salah muncul di sini -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- KONFIGURASI AWAL ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Element UI
+        const screenStart = document.getElementById('screen-start');
+        const screenWin = document.getElementById('screen-win');
+        const hud = document.getElementById('hud');
+        const scoreEl = document.getElementById('score');
+        const missionsCountEl = document.getElementById('missions-count');
+        const hintEl = document.getElementById('interaction-hint');
+        const mobileControls = document.getElementById('mobile-controls');
+        
+        // Element Modal
+        const modal = document.getElementById('modal');
+        const modalIcon = document.getElementById('modal-icon');
+        const modalTitle = document.getElementById('modal-title');
+        const modalDesc = document.getElementById('modal-desc');
+        const modalChoices = document.getElementById('modal-choices');
+        const modalFeedback = document.getElementById('modal-feedback');
+
+        // Status Game
+        let gameState = 'START'; // START, PLAYING, MODAL, WIN
+        let score = 0;
+        let missionsCompleted = 0;
+        let activeZone = null;
+        let currentMissionZone = null;
+
+        // Kontrol Input
+        const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, w: false, a: false, s: false, d: false, ' ': false };
+
+        // Objek Pemain
+        const player = {
+            x: 400,
+            y: 300,
+            width: 40,
+            height: 40,
+            speed: 5,
+            emoji: '🧑‍🎓'
+        };
+
+        // Data Lokasi / Zona Misi
+        const zones = {
+            kelas: {
+                id: 'kelas', x: 50, y: 50, w: 200, h: 150, color: '#93c5fd', border: '#3b82f6', 
+                label: 'Kelas', emoji: '📚', done: false,
+                mission: {
+                    title: 'Misi Kelas',
+                    icon: '👨‍🏫',
+                    text: 'Berapa hasil dari 5 + 7 x 2 ? (Ingat perkalian lebih dulu!)',
+                    choices: [
+                        { text: 'A. 24', isCorrect: false },
+                        { text: 'B. 19', isCorrect: true },
+                        { text: 'C. 17', isCorrect: false }
+                    ]
+                }
+            },
+            perpustakaan: {
+                id: 'perpustakaan', x: 550, y: 50, w: 200, h: 150, color: '#fca5a5', border: '#ef4444', 
+                label: 'Perpustakaan', emoji: '📖', done: false,
+                mission: {
+                    title: 'Misi Perpustakaan',
+                    icon: '🤫',
+                    text: 'Buku apa yang sebaiknya kamu pilih untuk belajar sejarah Indonesia?',
+                    choices: [
+                        { text: 'A. Komik Pahlawan Super', isCorrect: false },
+                        { text: 'B. Majalah Fashion', isCorrect: false },
+                        { text: 'C. Sejarah Kemerdekaan RI', isCorrect: true }
+                    ]
+                }
+            },
+            kantin: {
+                id: 'kantin', x: 300, y: 400, w: 200, h: 150, color: '#fde047', border: '#eab308', 
+                label: 'Kantin', emoji: '🍱', done: false,
+                mission: {
+                    title: 'Misi Kantin',
+                    icon: '👩‍🍳',
+                    text: 'Jam istirahat tiba! Makanan apa yang paling sehat untuk energimu?',
+                    choices: [
+                        { text: 'A. Permen & Soda', isCorrect: false },
+                        { text: 'B. Buah Pisang & Air Putih', isCorrect: true },
+                        { text: 'C. Keripik Pedas Level 10', isCorrect: false }
+                    ]
+                }
+            }
+        };
+
+        // --- DETEKSI PERANGKAT (Tampilkan kontrol jika di HP) ---
+        function isMobile() {
+            return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
+        }
+
+        // --- EVENT LISTENERS KEYBOARD ---
+        window.addEventListener('keydown', (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+            if (e.key === ' ' && gameState === 'PLAYING') handleAction();
+        });
+        window.addEventListener('keyup', (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+        });
+
+        // --- EVENT LISTENERS TOUCH (MOBILE) ---
+        const setupTouchControls = () => {
+            const btns = ['up', 'down', 'left', 'right'];
+            btns.forEach(dir => {
+                const btn = document.getElementById(`btn-${dir}`);
+                const key = btn.getAttribute('data-key');
+                btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+                btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+                // Mouse fallback untuk testing UI mobile di PC
+                btn.addEventListener('mousedown', () => keys[key] = true);
+                btn.addEventListener('mouseup', () => keys[key] = false);
+                btn.addEventListener('mouseleave', () => keys[key] = false);
+            });
+
+            const actBtn = document.getElementById('btn-action');
+            actBtn.addEventListener('touchstart', (e) => { e.preventDefault(); handleAction(); });
+            actBtn.addEventListener('mousedown', () => handleAction());
+        };
+
+        // --- FUNGSI LOGIKA GAME ---
+        function startGame() {
+            screenStart.classList.add('hidden');
+            hud.classList.remove('hidden');
+            if (isMobile()) mobileControls.classList.remove('hidden');
+            
+            gameState = 'PLAYING';
+            // Reset player ke tengah
+            player.x = canvas.width / 2 - player.width / 2;
+            player.y = canvas.height / 2 - player.height / 2;
+            setupTouchControls();
+            gameLoop();
+        }
+
+        function resetGame() {
+            screenWin.classList.add('hidden');
+            score = 0;
+            missionsCompleted = 0;
+            updateHUD();
+            
+            // Reset zona
+            for (let key in zones) {
+                zones[key].done = false;
+            }
+            
+            gameState = 'PLAYING';
+            player.x = canvas.width / 2 - player.width / 2;
+            player.y = canvas.height / 2 - player.height / 2;
+            gameLoop();
+        }
+
+        function handleAction() {
+            if (activeZone && !activeZone.done && gameState === 'PLAYING') {
+                openModal(activeZone);
+            }
+        }
+
+        // --- SISTEM MODAL / MISI ---
+        function openModal(zone) {
+            gameState = 'MODAL'; // Pause pergerakan
+            currentMissionZone = zone;
+            
+            modalIcon.innerText = zone.mission.icon;
+            modalTitle.innerText = zone.mission.title;
+            modalDesc.innerText = zone.mission.text;
+            
+            // Bersihkan pilihan sebelumnya dan sembunyikan feedback
+            modalChoices.innerHTML = '';
+            modalFeedback.classList.add('hidden');
+            modalFeedback.classList.remove('bg-green-100', 'text-green-700', 'bg-red-100', 'text-red-700');
+            modalChoices.classList.remove('hidden');
+            
+            // Buat tombol pilihan
+            zone.mission.choices.forEach(choice => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left px-5 py-3 border-2 border-gray-200 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition font-medium text-gray-700';
+                btn.innerText = choice.text;
+                btn.onclick = () => selectChoice(choice.isCorrect);
+                modalChoices.appendChild(btn);
+            });
+            
+            modal.classList.remove('hidden');
+        }
+
+        function selectChoice(isCorrect) {
+            modalChoices.classList.add('hidden'); // Sembunyikan tombol
+            modalFeedback.classList.remove('hidden');
+            
+            if (isCorrect) {
+                // Jawaban Benar
+                modalFeedback.classList.add('bg-green-100', 'text-green-800');
+                modalFeedback.innerHTML = '✨ Jawaban Tepat! Poin +100 ✨';
+                score += 100;
+                currentMissionZone.done = true;
+                missionsCompleted++;
+                updateHUD();
+                
+                // Tutup modal otomatis setelah 1.5 detik
+                setTimeout(() => {
+                    closeModal();
+                    checkWinCondition();
+                }, 1500);
+            } else {
+                // Jawaban Salah
+                modalFeedback.classList.add('bg-red-100', 'text-red-800');
+                modalFeedback.innerHTML = '❌ Yah, jawaban kurang tepat! Coba lagi.';
+                
+                // Beri tombol untuk tutup dan coba lagi
+                setTimeout(() => {
+                    closeModal();
+                }, 1500);
+            }
+        }
+
+        function closeModal() {
+            modal.classList.add('hidden');
+            gameState = 'PLAYING'; // Lanjut game
+            // Cegah trigger spasi langsung memantul
+            keys[' '] = false; 
+        }
+
+        function updateHUD() {
+            scoreEl.innerText = score;
+            missionsCountEl.innerText = `${missionsCompleted}/3`;
+        }
+
+        function checkWinCondition() {
+            if (missionsCompleted >= 3) {
+                gameState = 'WIN';
+                setTimeout(() => {
+                    hud.classList.add('hidden');
+                    mobileControls.classList.add('hidden');
+                    screenWin.classList.remove('hidden');
+                    document.getElementById('final-score').innerText = score;
+                }, 500);
+            }
+        }
+
+        // --- UPDATE LOOP ---
+        function update() {
+            if (gameState !== 'PLAYING') return;
